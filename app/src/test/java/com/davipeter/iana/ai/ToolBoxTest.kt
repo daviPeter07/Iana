@@ -106,4 +106,20 @@ class ToolBoxTest {
         calendar.denied = true
         run("proximo_compromisso", "{}")
     }
+
+    @Test
+    fun `clima e qualidade do ar funcionam ate com o celular bloqueado`() {
+        val source = object : com.davipeter.iana.data.environment.ConditionsSource {
+            override suspend fun current() = com.davipeter.iana.data.environment.CityConditions(
+                "Manaus", 32.6, 152, "p2", null, "IQAir", null,
+            )
+        }
+        val locked = LockPolicy(isLocked = { true }, personalDataWhenLocked = { false })
+        val tools = ToolBox(news, calendar, reports, ReportComposer(news, calendar), locked, conditions = source)
+        val outcome = runBlocking { tools.run("clima_qualidade_do_ar", json("{}"), now) } as ToolOutcome.Done
+        assertFalse(outcome.isError)
+        assertTrue(outcome.content, outcome.content.contains("\"aqi_eua\":152"))
+        assertTrue(outcome.content, outcome.content.contains("\"status\":\"Insalubre\""))
+        assertTrue(outcome.content, outcome.content.contains("\"temperatura_c\":33"))
+    }
 }

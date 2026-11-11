@@ -54,6 +54,16 @@ import com.davipeter.iana.assistant.PtBr
 import com.davipeter.iana.assistant.Reply
 import com.davipeter.iana.ui.theme.Iana
 import com.davipeter.iana.voice.EmbeddedVoice
+import com.davipeter.iana.assistant.AqiLevel
+import com.davipeter.iana.assistant.Pollutants
+import com.davipeter.iana.data.environment.CityConditions
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import java.time.ZoneId
 import androidx.compose.material3.LinearProgressIndicator
 import com.davipeter.iana.voice.VoiceEngine
 import com.davipeter.iana.assistant.Motivation
@@ -69,7 +79,7 @@ import com.davipeter.iana.wakeword.WakeWordService
 import java.time.LocalDateTime
 
 /** Atalhos mostrados antes do primeiro pedido. Tocar = pedir. */
-private val SHORTCUTS = listOf("Notícias", "Minha agenda de hoje", "Próximo compromisso", "Que horas são?")
+private val SHORTCUTS = listOf("Qualidade do ar", "Notícias", "Minha agenda de hoje", "Próximo compromisso")
 
 /** Só faz sentido com a IA ligada (no modo básico "cria…" viraria um evento na agenda). */
 private val AI_SHORTCUTS = listOf("O que tenho amanhã à tarde?", "Cria um resumo toda manhã às 7h com agenda e notícias")
@@ -153,7 +163,24 @@ fun HomeScreen(viewModel: MainViewModel) {
                 InstallVoice(progress = state.voiceDownload, onInstall = viewModel::downloadVoice)
             }
 
-            Greeting(Modifier.fillMaxWidth().padding(top = 28.dp))
+            // Sempre que o app aparece: atualiza clima e ar (no máximo a cada 10 minutos).
+            val lifecycle = LocalLifecycleOwner.current
+            LaunchedEffect(Unit) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        viewModel.refreshConditions()
+                        delay(60_000)
+                    }
+                }
+            }
+
+            Greeting(Modifier.fillMaxWidth().padding(top = 24.dp))
+            ConditionsPanel(
+                conditions = state.conditions,
+                error = state.conditionsError,
+                onRefresh = { viewModel.refreshConditions(force = true) },
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+            )
 
             JarvisHud(
                 phase = state.phase,
@@ -333,7 +360,13 @@ private fun InstallVoice(progress: Int?, onInstall: () -> Unit) {
 
 @Composable
 private fun Greeting(modifier: Modifier) {
-    val now = LocalDateTime.now()
+    // Relógio: atualiza na virada de cada minuto.
+    val now by produceState(LocalDateTime.now()) {
+        while (true) {
+            value = LocalDateTime.now()
+            delay(60_000L - (System.currentTimeMillis() % 60_000L))
+        }
+    }
     val hello = when (now.hour) {
         in 5..11 -> "Bom dia"
         in 12..17 -> "Boa tarde"
@@ -345,10 +378,98 @@ private fun Greeting(modifier: Modifier) {
             style = MaterialTheme.typography.bodyMedium,
             color = Iana.Rotulo,
         )
-        Spacer(Modifier.height(4.dp))
+        Text(
+            "%02d:%02d".format(now.hour, now.minute),
+            style = MaterialTheme.typography.displaySmall,
+            color = Iana.Texto,
+        )
+        Spacer(Modifier.height(10.dp))
         Text("$hello, ${Motivation.NAME}", style = MaterialTheme.typography.headlineMedium, color = Iana.Texto)
         Spacer(Modifier.height(6.dp))
         Text(Motivation.phraseFor(now), style = MaterialTheme.typography.titleMedium, color = Iana.Corpo)
+    }
+}
+
+/** Temperatura e qualidade do ar de Manaus. Tocar = atualizar. */
+@Composable
+private fun ConditionsPanel(
+    conditions: CityConditions?,
+    error: String?,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .background(Iana.Painel, RoundedCornerShape(20.dp))
+            .border(1.dp, Iana.Borda, RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClickLabel = "Atualizar", onClick = onRefresh)
+            .padding(16.dp),
+    ) {
+        if (conditions == null) {
+            Text(
+                error ?: "Buscando o clima de Manaus…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (error != null) Iana.Erro else Iana.Rotulo,
+            )
+            return@Column
+        }
+        val level = conditions.aqi?.let { AqiLevel.of(it) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Temperatura.
+            Column(Modifier.weight(1f)) {
+                Text("${conditions.city} agora", style = MaterialTheme.typography.bodySmall, color = Iana.Rotulo)
+                Text(
+                    conditions.temperatureC?.let { "${Math.round(it)}°C" } ?: "--",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = Iana.Texto,
+                )
+            }
+            // Qualidade do ar: o número na cor da faixa do IQAir.
+            if (conditions.aqi != null && level != null) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Qualidade do ar", style = MaterialTheme.typography.bodySmall, color = Iana.Rotulo)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            conditions.aqi.toString(),
+                            style = MaterialTheme.typography.displaySmall,
+                            color = Color(level.color),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("AQI", style = MaterialTheme.typography.labelLarge, color = Iana.Rotulo)
+                    }
+                }
+            }
+        }
+        if (level != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                level.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = Color(0xFF00072D),
+                modifier = Modifier
+                    .background(Color(level.color), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(level.advice, style = MaterialTheme.typography.bodyMedium, color = Iana.Corpo)
+        }
+        Pollutants.name(conditions.mainPollutant)?.let {
+            Text("Principal poluente: $it", style = MaterialTheme.typography.bodySmall, color = Iana.Corpo, modifier = Modifier.padding(top = 6.dp))
+        }
+        conditions.pm25?.let {
+            Text("PM2.5 (fumaça): ${"%.1f".format(it)} µg/m³", style = MaterialTheme.typography.bodySmall, color = Iana.Corpo, modifier = Modifier.padding(top = 6.dp))
+        }
+        val updated = conditions.measuredAt?.atZone(ZoneId.systemDefault())?.toLocalTime()
+        Text(
+            buildString {
+                append("Fonte: ").append(conditions.source)
+                if (updated != null) append(". Medido às ").append(PtBr.time(updated))
+                if (error != null) append(". Não consegui atualizar agora")
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = Iana.Rotulo,
+            modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }
 

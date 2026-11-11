@@ -62,6 +62,7 @@ private val Colors = darkColorScheme(
 )
 
 private val Type = Typography(
+    displaySmall = TextStyle(fontFamily = DmSans, fontWeight = FontWeight(700), fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-0.02).em),
     headlineMedium = TextStyle(fontFamily = DmSans, fontWeight = FontWeight(700), fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.02).em),
     titleLarge = TextStyle(fontFamily = DmSans, fontWeight = FontWeight(700), fontSize = 20.sp, letterSpacing = 0.12.em),
     titleMedium = TextStyle(fontFamily = DmSans, fontWeight = FontWeight(500), fontSize = 19.sp, lineHeight = 27.sp),

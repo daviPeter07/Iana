@@ -12,6 +12,7 @@ import com.davipeter.iana.assistant.Motivation
 import com.davipeter.iana.assistant.Responder
 import com.davipeter.iana.assistant.RuleBasedBrain
 import com.davipeter.iana.data.calendar.AndroidCalendarSource
+import com.davipeter.iana.data.environment.ManausConditions
 import com.davipeter.iana.data.news.GoogleNewsSource
 import com.davipeter.iana.reports.PrefsReportStore
 import com.davipeter.iana.reports.ReportComposer
@@ -47,6 +48,9 @@ class AppContainer(app: Application) {
     /** A voz da IANA (modelo carregado uma vez e compartilhado pelo app e pelo serviço). */
     val embeddedVoice = EmbeddedVoice(app)
 
+    /** Temperatura e qualidade do ar de Manaus (IQAir com a chave; senão Open-Meteo). */
+    val conditions = ManausConditions(BuildConfig.IQAIR_API_KEY)
+
     val apiKeys = ApiKeyStore(app)
     val settings = IanaSettings(app)
     val deviceLock = DeviceLock(app)
@@ -60,14 +64,14 @@ class AppContainer(app: Application) {
     /** A IA: chave lida do armazenamento cifrado a cada pedido, nunca guardada em memória fixa. */
     val aiAgent = AiAgent(
         llm = AnthropicClient(apiKey = apiKeys::get),
-        tools = ToolBox(news, calendar, reports, reportComposer, lock),
+        tools = ToolBox(news, calendar, reports, reportComposer, lock, conditions),
         guard = usage,
         userName = Motivation.NAME,
     )
 
     /** Quem responde: IA quando ligada e com chave; regras quando não (ou quando a IA falha). */
     val assistant: Responder = HybridAssistant(
-        rules = Assistant(RuleBasedBrain(), news, calendar, lock = lock),
+        rules = Assistant(RuleBasedBrain(), news, calendar, lock = lock, conditions = conditions),
         ai = aiAgent,
         aiEnabled = { settings.aiEnabled && apiKeys.has() },
         onReportsChanged = { scope.launch { ReportScheduler.syncAll(app) } },

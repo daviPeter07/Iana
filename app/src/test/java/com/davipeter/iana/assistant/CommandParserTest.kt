@@ -77,6 +77,13 @@ class CommandParserTest {
         assertEquals(Command.CreateEventMissingDate("Reunião de equipe"), parse("marca uma reunião de equipe"))
     }
 
+    @Test fun `clima e qualidade do ar`() {
+        assertEquals(Command.Conditions, parse("como está a qualidade do ar?"))
+        assertEquals(Command.Conditions, parse("IANA, qual a temperatura?"))
+        assertEquals(Command.Conditions, parse("tem muita fumaça hoje?"))
+        assertEquals(Command.Conditions, parse("quantos graus está fazendo"))
+    }
+
     @Test fun `outros comandos`() {
         assertEquals(Command.TellTime, parse("que horas são?"))
         assertEquals(Command.TellDate, parse("que dia é hoje?"))

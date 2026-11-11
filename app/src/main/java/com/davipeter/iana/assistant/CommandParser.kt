@@ -34,6 +34,10 @@ object CommandParser {
 
     private val TELL_TIME = Regex("""\bque\s+horas?\b|\bhoras?\s+sao\b""")
     private val TELL_DATE = Regex("""\bque\s+dia\s+(?:e|eh)\s+hoje\b|\bdata\s+de\s+hoje\b|\bque\s+dia\s+e\s+hoje\b""")
+    private val CONDITIONS = Regex(
+        """\b(?:qualidade\s+do\s+ar|como\s+(?:esta|ta)\s+o\s+ar|fumaca|poluicao|iqar|iqair|aqi|temperatura|""" +
+            """quantos\s+graus|clima|calor|tempo\s+(?:la\s+fora|agora|hoje))\b""",
+    )
     private val NEWS = Regex("""\b(?:noticias?|manchetes?|novidades)\b""")
     private val NEWS_TOPIC = Regex("""\b(?:noticias?|manchetes?|novidades)\s+(?:de|do|da|dos|das|sobre|em|no|na)\s+(.+)$""")
     private val NEWS_TOPIC_NOISE = setOf(
@@ -67,6 +71,7 @@ object CommandParser {
             if (!isAgendaQuestion) return parseCreate(ws, m.range, now)
         }
 
+        if (CONDITIONS.containsMatchIn(v)) return Command.Conditions
         if (TELL_TIME.containsMatchIn(v)) return Command.TellTime
         if (TELL_DATE.containsMatchIn(v)) return Command.TellDate
 

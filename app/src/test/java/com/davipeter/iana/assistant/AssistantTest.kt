@@ -85,6 +85,21 @@ class AssistantTest {
         assertEquals(Permission.CALENDAR, assistant(calendar = calendar).handle("minha agenda").needs)
     }
 
+    @Test fun `fala a temperatura e a qualidade do ar`() = runBlocking {
+        val source = object : com.davipeter.iana.data.environment.ConditionsSource {
+            override suspend fun current() = com.davipeter.iana.data.environment.CityConditions(
+                "Manaus", 32.6, 152, "p2", null, "IQAir", null,
+            )
+        }
+        val reply = Assistant(RuleBasedBrain(), FakeNews(), FakeCalendar(), conditions = source) { now }.handle("como está o ar?")
+        assertEquals(
+            "Em Manaus agora faz 33 graus. A qualidade do ar está em 152, insalubre. " +
+                "Evite atividades ao ar livre e feche as janelas.",
+            reply.speech,
+        )
+        assertTrue(reply.details.any { it.text == "Principal poluente: PM2.5 (fumaça e fuligem)" })
+    }
+
     @Test fun `proximo compromisso`() = runBlocking {
         val tomorrow = LocalDate.of(2026, 11, 2)
         val calendar = FakeCalendar(listOf(CalendarEvent("Dentista", tomorrow.atTime(9, 0), tomorrow.atTime(10, 0), false, null)))

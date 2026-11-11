@@ -1,9 +1,16 @@
 import java.security.MessageDigest
+import java.util.Properties
 
 // AGP 9 já traz o suporte a Kotlin embutido: não é preciso o plugin org.jetbrains.kotlin.android.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+// Segredos locais (fora do git). Em local.properties, na raiz do projeto:
+// iqair.apiKey=SUA_CHAVE   (grátis em iqair.com; sem ela o app usa o Open-Meteo)
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
 // sherpa-onnx: o motor da voz da IANA, embutido no app. Ele não está no Maven Central,
@@ -35,6 +42,8 @@ android {
         versionCode = 1
         versionName = "0.4.0"
 
+        buildConfigField("String", "IQAIR_API_KEY", "\"${localProperties.getProperty("iqair.apiKey", "")}\"")
+
         // Celulares (arm64) e emulador (x86_64): deixa o APK menor que com todas as arquiteturas.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -55,6 +64,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -83,4 +93,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // No teste de unidade, o org.json do Android é só um esqueleto; este é o de verdade.
+    testImplementation(libs.json)
 }

@@ -24,6 +24,9 @@ sealed interface Command {
     /** Pediu pra marcar algo, mas não disse quando. */
     data class CreateEventMissingDate(val title: String) : Command
 
+    /** Temperatura e qualidade do ar de Manaus. */
+    data object Conditions : Command
+
     data object TellTime : Command
     data object TellDate : Command
     data object Help : Command

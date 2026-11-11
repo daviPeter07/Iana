@@ -1,6 +1,9 @@
 package com.davipeter.iana.ai
 
+import com.davipeter.iana.assistant.AqiLevel
 import com.davipeter.iana.assistant.Detail
+import com.davipeter.iana.assistant.Pollutants
+import com.davipeter.iana.data.environment.ConditionsSource
 import com.davipeter.iana.assistant.LockPolicy
 import com.davipeter.iana.assistant.PtBr
 import com.davipeter.iana.data.calendar.CalendarEvent
@@ -75,6 +78,7 @@ class ToolBox(
     private val reports: ReportStore,
     private val composer: ReportComposer,
     private val lock: LockPolicy,
+    private val conditions: ConditionsSource? = null,
     private val newId: () -> String = { UUID.randomUUID().toString().take(8) },
 ) {
 
@@ -91,6 +95,12 @@ class ToolBox(
                "required":["data_inicio","dias"]}""",
         ),
         spec(NEXT_EVENT, "Diz qual é o próximo compromisso da agenda (até 30 dias).", """{"type":"object","properties":{}}"""),
+        spec(
+            CONDITIONS,
+            "Temperatura e qualidade do ar de Manaus agora (AQI dos EUA, o mesmo do IQAir), com o status da faixa " +
+                "(Bom, Moderado, Insalubre...) e a recomendação. Ao responder, diga sempre o número e o status.",
+            """{"type":"object","properties":{}}""",
+        ),
         spec(
             CREATE_EVENT,
             "Cria um compromisso na agenda. O app pede confirmação ao usuário antes de gravar; não peça você mesma.",
@@ -132,6 +142,7 @@ class ToolBox(
             NEWS -> news(input)
             AGENDA -> readPersonal { agenda(input, now.toLocalDate()) }
             NEXT_EVENT -> readPersonal { nextEvent(now) }
+            CONDITIONS -> conditions()
             CREATE_EVENT -> change { createEvent(input, now.toLocalDate()) }
             LIST_REPORTS -> readPersonal { listReports() }
             SAVE_REPORT -> change { saveReport(input) }
@@ -210,6 +221,35 @@ class ToolBox(
             },
         )
         return ToolOutcome.Done(content, details = items.map { (t, s) -> Detail(t, s) })
+    }
+
+    /** Clima e qualidade do ar: não é dado pessoal, então funciona com o celular bloqueado. */
+    private suspend fun conditions(): ToolOutcome {
+        val source = conditions ?: return ToolOutcome.Done("Consulta de clima indisponível.", isError = true)
+        val c = try {
+            source.current()
+        } catch (e: IOException) {
+            return ToolOutcome.Done("Sem internet para consultar o clima agora.", isError = true)
+        }
+        val level = c.aqi?.let { AqiLevel.of(it) }
+        val content = buildJsonObject {
+            put("cidade", c.city)
+            c.temperatureC?.let { put("temperatura_c", Math.round(it).toInt()) }
+            c.aqi?.let { put("aqi_eua", it) }
+            level?.let {
+                put("status", it.label)
+                put("recomendacao", it.advice)
+            }
+            Pollutants.name(c.mainPollutant)?.let { put("poluente_principal", it) }
+            c.pm25?.let { put("pm25_ug_m3", Math.round(it * 10) / 10.0) }
+            put("fonte", c.source)
+        }.toString()
+        val details = buildList {
+            if (c.aqi != null && level != null) add(Detail("Qualidade do ar: ${c.aqi}, ${level.label}", level.advice))
+            Pollutants.name(c.mainPollutant)?.let { add(Detail("Principal poluente: $it")) }
+            add(Detail("Fonte: ${c.source}"))
+        }
+        return ToolOutcome.Done(content, details = details)
     }
 
     private suspend fun agenda(input: JsonObject, today: LocalDate): ToolOutcome {
@@ -400,6 +440,7 @@ class ToolBox(
         const val NEWS = "buscar_noticias"
         const val AGENDA = "ler_agenda"
         const val NEXT_EVENT = "proximo_compromisso"
+        const val CONDITIONS = "clima_qualidade_do_ar"
         const val CREATE_EVENT = "criar_evento"
         const val LIST_REPORTS = "listar_relatorios"
         const val SAVE_REPORT = "salvar_relatorio"

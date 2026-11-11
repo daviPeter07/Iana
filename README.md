@@ -23,6 +23,7 @@ Você fala, ela entende, executa e responde em voz alta.
 | *“minha agenda de amanhã”* · *“tenho algo na sexta?”* · *“agenda da semana”* | Lê seus compromissos |
 | *“qual meu próximo compromisso?”* | Diz o próximo evento |
 | *“marca dentista sexta às 10h”* · *“me lembra de ligar pro contador dia 15 às 3 da tarde”* | Cria o evento na agenda (sincroniza com o Google Agenda) |
+| *“como está o ar?”* · *“qual a temperatura?”* · *“tem fumaça hoje?”* | Fala a temperatura e a qualidade do ar de Manaus, com o número, o status (bom, insalubre…) e a recomendação. Funciona com a IA ligada ou desligada |
 | *“que horas são?”* · *“que dia é hoje?”* · *“ajuda”* | O básico |
 
 > 💡 Toque no painel pra falar. Antes do primeiro pedido aparecem atalhos tocáveis, úteis no emulador.
@@ -40,6 +41,8 @@ Você fala, ela entende, executa e responde em voz alta.
 **Mãos livres:** ligue *Ouvir “IANA”* no topo do app. Depois é só dizer **“IANA”**: ela apita, ouve o pedido e responde falando, mesmo com o app fechado e a tela bloqueada.
 
 **Widget:** segure na tela inicial › *Widgets* › **IANA**. Ele mostra a frase motivacional do momento e um botão de microfone pra falar com ela.
+
+**Ao abrir o app:** aparecem a data, a hora e um painel de Manaus com a temperatura e a qualidade do ar. O painel mostra o número do AQI (o mesmo do IQAir) na cor da faixa, o status (*Bom*, *Moderado*, *Insalubre*…), o poluente principal (PM2.5 = fumaça) e a recomendação. Atualiza a cada 10 minutos; toque no painel pra atualizar na hora.
 
 **Frases pro Davi:** a tela inicial e o widget mostram uma frase motivacional que troca a cada 3 horas. Pra editar, mude a lista em `assistant/Motivation.kt`.
 
@@ -79,6 +82,22 @@ Sem IA, a IANA entende os comandos da tabela de cima por regras, offline. Com um
 3. Conecte o cabo USB, escolha o aparelho e clique em **Run ▶**.
 
 **Requisitos:** Android 10+ com o app Google instalado (ele fornece o reconhecimento de voz).
+
+<details>
+<summary><b>🌫️ Qualidade do ar pelo IQAir (chave grátis)</b></summary>
+
+Pra usar os mesmos números do [IQAir de Manaus](https://www.iqair.com/brazil/amazonas/manaus), o app precisa de uma chave grátis da API do IQAir:
+
+1. Crie uma conta em [iqair.com](https://www.iqair.com/), abra o painel de API e gere uma chave do plano **Community** (grátis).
+2. No `local.properties`, na raiz do projeto, adicione:
+   ```properties
+   iqair.apiKey=SUA_CHAVE
+   ```
+3. Rode o app de novo. O painel passa a mostrar *Fonte: IQAir*.
+
+Sem a chave, ou se o IQAir não responder, o app usa o [Open-Meteo](https://open-meteo.com/) (grátis, sem cadastro), que também mostra a concentração de PM2.5 em µg/m³. Os números podem diferir um pouco do site do IQAir, porque o Open-Meteo usa um modelo e não as estações de Manaus. O painel sempre diz de qual fonte veio o dado.
+
+</details>
 
 <details>
 <summary><b>🗣️ Como funciona a palavra “IANA”</b></summary>
@@ -129,9 +148,11 @@ app/src/main/java/com/davipeter/iana/
 │   ├── DateTimeParser.kt  "sexta às 3 da tarde" → data/hora
 │   ├── Assistant.kt       executa o comando e monta a resposta
 │   ├── PtBr.kt            datas e horas faladas em português
-│   └── Motivation.kt      frases motivacionais
+│   ├── Motivation.kt      frases motivacionais
+│   └── AirQuality.kt      faixas do AQI (as mesmas do IQAir)
 ├── data/
 │   ├── news/      Google Notícias via RSS (sem chave de API)
+│   ├── environment/ temperatura e qualidade do ar de Manaus (IQAir / Open-Meteo)
 │   └── calendar/  agenda do celular (CalendarContract)
 ├── voice/       ouvir (SpeechListener) e falar (Speaker + EmbeddedVoice, voz “dii” embutida)
 ├── wakeword/    escuta da palavra “IANA” em segundo plano
@@ -150,7 +171,7 @@ Quem responde é o `HybridAssistant`. Com a IA ligada, ele chama o `AiAgent` (Cl
 
 ## 🧪 Testes
 
-O parser, o roteador, o leitor de RSS e as frases têm testes de unidade que rodam na JVM, sem emulador:
+O parser, o roteador, o leitor de RSS, o clima/qualidade do ar e as frases têm testes de unidade que rodam na JVM, sem emulador:
 
 ```bash
 ./gradlew test

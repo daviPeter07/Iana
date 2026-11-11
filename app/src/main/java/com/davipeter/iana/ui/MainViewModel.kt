@@ -13,6 +13,9 @@ import com.davipeter.iana.voice.Speaker
 import com.davipeter.iana.voice.VoiceEngine
 import com.davipeter.iana.assistant.Motivation
 import com.davipeter.iana.wakeword.WakeWordService
+import android.os.SystemClock
+import com.davipeter.iana.data.environment.CityConditions
+import java.io.IOException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +43,9 @@ data class UiState(
     val ai: AiState = AiState(),
     /** Um relatório foi criado: a tela pede a permissão de notificação (Android 13+). */
     val askNotifications: Boolean = false,
+    /** Temperatura e qualidade do ar de Manaus (nulo enquanto carrega). */
+    val conditions: CityConditions? = null,
+    val conditionsError: String? = null,
 )
 
 /** O que a tela mostra sobre a IA. A chave em si nunca chega aqui, só a versão mascarada. */
@@ -68,6 +74,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Volume da voz enquanto ouve (0 a 1). Separado do estado para não redesenhar a tela toda. */
     private val _level = MutableStateFlow(0f)
     val level: StateFlow<Float> = _level.asStateFlow()
+
+    private val conditionsSource = container.conditions
+    private var conditionsJob: Job? = null
+    private var conditionsAt = 0L
 
     init {
         _state.update { it.copy(voiceReady = speaker.hasIanaVoice) }
@@ -122,6 +132,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeAskNotifications() {
         _state.update { it.copy(askNotifications = false) }
+    }
+
+    /**
+     * Atualiza temperatura e qualidade do ar. A tela chama sempre que o app aparece; se os dados
+     * tiverem menos de 10 minutos, não busca de novo (a não ser com [force]).
+     */
+    fun refreshConditions(force: Boolean = false) {
+        if (conditionsJob?.isActive == true) return
+        if (!force && SystemClock.elapsedRealtime() - conditionsAt < CONDITIONS_MAX_AGE_MS && _state.value.conditions != null) return
+        conditionsJob = viewModelScope.launch {
+            try {
+                val c = conditionsSource.current()
+                conditionsAt = SystemClock.elapsedRealtime()
+                _state.update { it.copy(conditions = c, conditionsError = null) }
+            } catch (e: IOException) {
+                _state.update { it.copy(conditionsError = "Sem conexão para atualizar o clima. Toque para tentar de novo.") }
+            }
+        }
     }
 
     /** Baixa a voz da IANA dentro do app, mostrando o progresso. */
@@ -255,5 +283,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         speaker.shutdown()
+    }
+
+    private companion object {
+        const val CONDITIONS_MAX_AGE_MS = 10 * 60 * 1000L
     }
 }

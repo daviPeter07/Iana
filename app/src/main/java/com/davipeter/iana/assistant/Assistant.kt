@@ -4,6 +4,7 @@ import com.davipeter.iana.data.calendar.CalendarEvent
 import com.davipeter.iana.data.calendar.CalendarSource
 import com.davipeter.iana.data.calendar.NewEvent
 import com.davipeter.iana.data.calendar.NoWritableCalendarException
+import com.davipeter.iana.data.environment.ConditionsSource
 import com.davipeter.iana.data.news.NewsSource
 import java.io.IOException
 import java.time.LocalDate
@@ -39,6 +40,7 @@ class Assistant(
     private val news: NewsSource,
     private val calendar: CalendarSource,
     private val lock: LockPolicy = LockPolicy.OPEN,
+    private val conditions: ConditionsSource? = null,
     private val clock: () -> LocalDateTime = LocalDateTime::now,
 ) : Responder {
 
@@ -75,6 +77,7 @@ class Assistant(
             is Command.CreateEventMissingDate -> Reply(
                 "Para quando é ${command.title}? Diga, por exemplo: marca ${command.title.lowercase()} amanhã às 15h.",
             )
+            Command.Conditions -> conditions()
             Command.TellTime -> Reply("Agora são ${PtBr.time(now.toLocalTime())}.")
             Command.TellDate -> Reply("Hoje é ${PtBr.fullDate(today, LocalDate.MIN)}.")
             Command.Help -> Reply(
@@ -164,6 +167,24 @@ class Assistant(
         val day = if (withDay) PtBr.onDay(e.start.toLocalDate(), today) + " " else ""
         val time = if (e.allDay) "o dia todo" else "às ${PtBr.time(e.start.toLocalTime())}"
         return "$day$time, ${e.title}".replaceFirstChar { it.uppercase() }
+    }
+
+    private suspend fun conditions(): Reply {
+        val source = conditions ?: return Reply("Ainda não sei consultar o clima.")
+        val c = source.current()
+        val parts = mutableListOf<String>()
+        c.temperatureC?.let { parts += "Em ${c.city} agora faz ${Math.round(it)} graus." }
+        val details = mutableListOf<Detail>()
+        c.aqi?.let { aqi ->
+            val level = AqiLevel.of(aqi)
+            parts += "A qualidade do ar está em $aqi, ${level.label.lowercase()}. ${level.advice}"
+            details += Detail("Qualidade do ar: $aqi, ${level.label}", level.advice)
+        }
+        Pollutants.name(c.mainPollutant)?.let { details += Detail("Principal poluente: $it") }
+        c.pm25?.let { details += Detail("PM2.5: ${"%.1f".format(it)} µg/m³") }
+        details += Detail("Fonte: ${c.source}")
+        if (parts.isEmpty()) return Reply("Não consegui os dados de ${c.city} agora.")
+        return Reply(parts.joinToString(" "), details)
     }
 
     private fun greeting(now: LocalDateTime): String = when (now.hour) {
